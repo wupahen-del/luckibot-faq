@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LuckiBot 問題速查</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* VOICE: 店員在忙的時候掃 QR 看的速查卡，口氣像資深同事，短句、直接給步驟
+   IDEA: 貼在出餐口的維修速查卡＋報修單
+   PICTURE: 第一屏就是工具本身：搜尋框、症狀分類大按鈕、燈帶顏色對照
+   COLOUR and TYPE: 立昇恆手冊同色系深青 #0f5f74 為主、招財豹橘 #e8700f 點綴，白底；Noto Sans TC
+   LAYOUT: 單欄、手機優先；分類 → 問題卡片（可展開）→ 報修訊息產生器 → 聯絡資訊 */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0f171b);--panel:light-dark(#f3f7f8,#172328);--ink:light-dark(#13212a,#e6eef1);
+  --muted:light-dark(#566670,#9aabb3);--line:light-dark(#dbe4e7,#2a3a41);
+  --teal:light-dark(#0f5f74,#5fb8cf);--teal-ink:light-dark(#ffffff,#08161b);--soft:light-dark(#e2eff2,#18323a);
+  --orange:light-dark(#c95d06,#f59a4c);--orange-soft:light-dark(#fdf0e3,#33240f);
+  --ok:light-dark(#1f7a4d,#5cc28f);--mid:light-dark(#a15c07,#f0b456);--bad:light-dark(#b42318,#f2766b);
+  --blue:#2f6fdc;--green:#1f9a5c;--red:#d0342c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.wrap{max-width:820px;margin:0 auto;padding:20px max(4vw,16px) 56px;display:flex;flex-direction:column;gap:22px}
+h1,h2,h3,p{margin:0}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+
+.top{display:flex;align-items:center;gap:14px}
+.badge{flex:none;width:52px;height:52px;border-radius:14px;background:var(--teal);color:var(--teal-ink);display:grid;place-items:center;font-weight:700;font-size:22px}
+.top h1{font-size:clamp(26px,5vw,36px);line-height:1.1;text-wrap:balance}
+.top p{color:var(--muted);font-size:15px}
+
+.search{position:relative}
+.search input{width:100%;min-height:56px;padding:0 16px 0 46px;border-radius:14px;border:2px solid var(--line);background:var(--panel);font-size:17px}
+.search input:focus{border-color:var(--teal);outline:none}
+.search svg{position:absolute;left:15px;top:50%;translate:0 -50%;width:20px;height:20px;color:var(--muted)}
+.hint{font-size:13px;color:var(--muted);margin-top:6px}
+
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:10px}
+.cat{min-height:64px;padding:10px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);text-align:left;cursor:pointer;display:flex;flex-direction:column;justify-content:center;gap:1px}
+.cat b{font-size:16px}
+.cat span{font-size:13px;color:var(--muted)}
+.cat[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:var(--teal-ink)}
+.cat[aria-pressed=true] span{color:inherit;opacity:.85}
+
+.lights{padding:16px 18px;border-radius:16px;background:var(--panel);display:grid;gap:10px}
+.lights h2{font-size:17px}
+.lrow{display:flex;flex-wrap:wrap;gap:8px}
+.lbtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:500}
+.lbtn i{width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 25%,transparent)}
+.lbtn[aria-pressed=true]{border-color:var(--teal);background:var(--soft)}
+.lmsg{font-size:15px}
+
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;white-space:nowrap}
+.tag::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}
+.t-self{color:var(--ok)}.t-remote{color:var(--mid)}.t-call{color:var(--bad)}
+
+.list{display:flex;flex-direction:column;gap:10px}
+.sec{font-size:14px;font-weight:700;color:var(--teal);padding:8px 2px 0}
+details.q{border:1px solid var(--line);border-radius:14px;background:var(--bg);scroll-margin-top:16px}
+details.q[open]{border-color:var(--teal);box-shadow:0 8px 22px -18px rgb(0 0 0/.5)}
+details.q summary{list-style:none;cursor:pointer;padding:14px 16px;min-height:56px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+details.q summary::-webkit-details-marker{display:none}
+.qt{font-weight:700;font-size:16.5px;line-height:1.4}
+.qt code{font-size:14px}
+.arrow{width:22px;height:22px;color:var(--muted);transition:rotate .2s}
+details[open] .arrow{rotate:180deg}
+@media (prefers-reduced-motion:reduce){.arrow{transition:none}}
+.qb{padding:0 16px 16px;display:grid;gap:12px}
+.why{font-size:15px;color:var(--muted)}
+ol.steps{margin:0;padding:0;list-style:none;counter-reset:s;display:grid;gap:8px}
+ol.steps li{counter-increment:s;position:relative;padding-left:36px;min-height:26px}
+ol.steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:26px;height:26px;border-radius:50%;background:var(--soft);color:var(--teal);display:grid;place-items:center;font-weight:700;font-size:13px}
+.note{padding:10px 14px;border-radius:10px;background:var(--panel);font-size:14.5px}
+.warn{padding:10px 14px;border-radius:10px;background:var(--orange-soft);border-left:4px solid var(--orange);font-size:14.5px}
+.fb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:4px;border-top:1px dashed var(--line)}
+.fb span{font-size:14px;color:var(--muted);margin-right:4px}
+.sbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:500}
+.sbtn.pri{background:var(--teal);border-color:var(--teal);color:var(--teal-ink)}
+.done{font-size:14px;color:var(--ok);font-weight:500}
+code{font-family:ui-monospace,"SF Mono",Menlo,monospace;padding:1px 6px;border-radius:6px;background:var(--soft);overflow-wrap:anywhere}
+.empty{padding:24px;border-radius:14px;border:1px dashed var(--line);text-align:center;color:var(--muted)}
+
+.never{padding:16px 18px;border-radius:16px;background:var(--orange-soft);display:grid;gap:8px}
+.never h2{font-size:17px;color:var(--orange)}
+.never ul{margin:0;padding-left:1.2em;display:grid;gap:4px}
+
+.report{padding:18px;border-radius:16px;border:2px solid var(--teal);display:grid;gap:14px;scroll-margin-top:16px}
+.report h2{font-size:22px}
+.report p.sub{color:var(--muted);font-size:15px}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (max-width:600px){.fgrid{grid-template-columns:minmax(0,1fr)}}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--muted)}
+label.f.wide{grid-column:1/-1}
+.f input,.f textarea{width:100%;min-height:48px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:16px;color:var(--ink)}
+.f textarea{min-height:88px;resize:vertical}
+pre.msg{margin:0;white-space:pre-wrap;padding:14px;border-radius:12px;background:var(--panel);font:15px/1.6 inherit;font-family:inherit}
+.copyrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.cmsg{font-size:14px;color:var(--ok)}
+
+.contact{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px}
+.cbox{padding:16px 18px;border-radius:14px;background:var(--teal);color:var(--teal-ink);display:grid;gap:2px}
+.cbox small{font-size:13px;opacity:.85}
+.cbox b{font-size:21px;white-space:nowrap;user-select:all;-webkit-user-select:all}
+.cbox.alt{background:var(--panel);color:var(--ink)}
+.cbox.alt b{font-size:17px}
+.foot{font-size:13px;color:var(--muted);text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="badge" aria-hidden="true">豹</div>
+    <div>
+      <h1>LuckiBot 問題速查</h1>
+      <p>送餐機器人遇到狀況，先在這裡找答案；試過還不行，最下面可以一鍵產生報修訊息。</p>
+    </div>
+  </header>
+
+  <div>
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="輸入狀況或錯誤碼，例如：不動、充電、20010004" autocomplete="off" aria-label="搜尋問題">
+    </div>
+    <p class="hint">也可以直接點下面的分類。</p>
+  </div>
+
+  <nav class="cats" id="cats" aria-label="問題分類"></nav>
+
+  <section class="lights" aria-labelledby="lh">
+    <h2 id="lh">先看機身燈帶是什麼顏色</h2>
+    <div class="lrow" id="lrow">
+      <button class="lbtn" type="button" data-l="blue" aria-pressed="false" style="--c:var(--blue)"><i></i>藍色</button>
+      <button class="lbtn" type="button" data-l="green" aria-pressed="false" style="--c:var(--green)"><i></i>綠色</button>
+      <button class="lbtn" type="button" data-l="red" aria-pressed="false" style="--c:var(--red)"><i></i>紅色</button>
+    </div>
+    <p class="lmsg" id="lmsg">點顏色看是什麼意思。</p>
+  </section>
+
+  <div class="legend" aria-label="處理難度說明">
+    <span class="tag t-self">店內可以自己處理</span>
+    <span class="tag t-remote">先試，不行請聯絡立昇恆</span>
+    <span class="tag t-call">請直接聯絡立昇恆</span>
+  </div>
+
+  <main class="list" id="list"></main>
+  <p class="empty" id="empty" hidden>找不到符合的問題。請換個說法搜尋，或直接到下方填報修訊息。</p>
+
+  <section class="never" aria-labelledby="nh">
+    <h2 id="nh">這幾件事請不要自己做</h2>
+    <ul>
+      <li>恢復原廠設定、重新建地圖、修改路線：桌號點位會被清掉。</li>
+      <li>撕掉地上的安全碼，或移動、遮住天花板的定位碼。</li>
+      <li>用水沖機身，或把機器人推上斜坡、樓梯、手扶梯。</li>
+      <li>托盤每層放超過 10 公斤，或讓小孩攀爬、乘坐。</li>
+    </ul>
+    <p style="font-size:14.5px">要裝潢、換燈具、移動桌位前，請先通知我們。</p>
+  </section>
+
+  <section class="report" id="report" aria-labelledby="rh">
+    <h2 id="rh">還是不行？產生報修訊息</h2>
+    <p class="sub">填好後按「複製」，貼到 LINE 或 Email 傳給我們，就不用來回問。店名和機器序號這台手機會記住，下次不用再填。</p>
+    <div class="fgrid">
+      <label class="f">店名／分店<input id="r-shop" type="text" placeholder="例如：○○餐廳 板橋店"></label>
+      <label class="f">機器序號 SN<input id="r-sn" type="text" placeholder="機身底部銘牌上"></label>
+      <label class="f">聯絡人與電話<input id="r-who" type="text" placeholder="例如：王店長 0912…"></label>
+      <label class="f">畫面錯誤碼（沒有可空白）<input id="r-code" type="text" placeholder="例如：20010004"></label>
+      <label class="f wide">發生什麼事<textarea id="r-what" placeholder="例如：午餐尖峰送到 B3 桌附近停住，重新派送也一樣"></textarea></label>
+      <label class="f wide">已經試過<input id="r-tried" type="text" placeholder="例如：擦過感測器、重開機一次"></label>
+    </div>
+    <pre class="msg" id="r-out" aria-live="polite"></pre>
+    <div class="copyrow">
+      <button class="sbtn pri" type="button" id="r-copy">複製報修訊息</button>
+      <button class="sbtn" type="button" id="r-clear">清除這次內容</button>
+      <span class="cmsg" id="r-cmsg" role="status"></span>
+    </div>
+    <p class="note">建議同時拍一張螢幕照片或錄一段影片一起傳，最快找到原因。SN 也可以在螢幕上方三指下拉 → 設定 → 關於機器人查到。</p>
+  </section>
+
+  <section class="contact" aria-label="聯絡方式">
+    <div class="cbox"><small>立昇恆售後專線　週一至週五 09:00–18:00</small><b>02-6605-7828</b></div>
+    <div class="cbox alt"><small>Email</small><b>Service@everise.digital</b></div>
+  </section>
+
+  <p class="foot">內容依 OrionStar LuckiBot 原廠培訓文件與立昇恆客戶使用手冊整理　·　立昇恆數位創新</p>
+</div>
+
+<script>
+{
+const CATS = [
+  ['stop', '停住、不動', '按了沒反應、卡在走道'],
+  ['move', '走路怪怪的', '轉圈、走走停停、打滑'],
+  ['code', '畫面出現錯誤碼', '200100xx、異常提示'],
+  ['power', '充電與開關機', '充不進電、要不要關機'],
+  ['use', '操作與設定', '模式、速度、湯品、桌號'],
+  ['app', 'APP 與廣告', '登入、離線、換廣告、數據'],
+  ['care', '日常保養', '每天、每週要做什麼'],
+];
+// lv: self 店內處理 / remote 先試再聯絡 / call 直接聯絡
+const Q = [
+  { id:'estop', c:'stop', lv:'self', t:'按螢幕都沒反應、整台停住', k:'急停 紅燈 不動 停住 沒反應',
+    why:'多半是有人不小心壓到紅色急停按鈕。', s:['看機身燈帶：如果是紅色，就是急停中。','把紅色急停按鈕往<b>順時針</b>轉，按鈕會彈起來。','燈帶變回藍色後，重新派送就可以了。'] },
+  { id:'blocked', c:'stop', lv:'self', t:'停在走道上不走', k:'卡住 擋住 不走 停下 讓一讓 障礙',
+    why:'機器人看到前方有人或東西，會停下來等。', s:['看看前面有沒有人、嬰兒椅、備品箱、推車擋住。','把東西移開或靠邊，機器人會自己繼續走。','如果被推離平常的路線，請看「20010004 路徑搜尋失敗」那一題。'],
+    note:'走道平常保持淨空，機器人會走得更順。' },
+  { id:'spin', c:'move', lv:'self', t:'走走停停、原地轉圈', k:'轉圈 走走停停 亂走 迷路 感測器 髒',
+    why:'九成是感測器髒了，看不清楚前面。', s:['用乾的眼鏡布或超細纖維布，輕擦前方的 RGBD 相機和雷達窗口。','不要噴清潔劑。','擦完重新派送一次。'],
+    note:'每天開店前擦一下，就能避免大部分這類狀況。' },
+  { id:'slip', c:'move', lv:'remote', t:'輪子空轉後停下來', k:'打滑 空轉 濕 地板 滑',
+    why:'地面太濕或太滑，觸發輪子打滑保護。', s:['把地面擦乾，特別是出餐口和洗碗間附近。','重新派送。','如果某個位置常常濕滑，請告訴我們，我們評估調整路線。'] },
+  { id:'wheel', c:'move', lv:'self', t:'出現 Wheel error，輪子一直異常', k:'wheel error 輪子 卡住 頭髮',
+    why:'輪子被頭髮、塑膠繩或菜渣纏住。', s:['先長按開關機鍵 3 秒關機。','檢查輪子，把纏住的頭髮、繩子、菜渣清乾淨。','重新開機，按「恢復工作」。'] },
+  { id:'jerk', c:'move', lv:'self', t:'起步太慢，或煞車太急、湯會晃出來', k:'起步 煞車 檔位 晃 太猛',
+    why:'起步、煞車檔位可以調，數字越小越溫和。', s:['點螢幕左上角三個點 →【設定】→ 送餐設定。','調整「起步檔位」「煞車檔位」（Lv1–Lv5，預設 Lv3）。','常送湯品建議 Lv2–Lv3，改完馬上生效。'] },
+  { id:'e04', c:'code', lv:'self', t:'錯誤碼 <code>20010004</code>：路徑搜尋失敗', k:'20010004 路徑 搜尋 失敗 路線外',
+    why:'機器人被推到平常走的路線外面了。', s:['把機器人推回平常走的通道上。','重新派送。'],
+    note:'如果有兩台以上機器人，同時出現 20010001～20010004，請看「多台機器人調度異常」。' },
+  { id:'e15', c:'code', lv:'self', t:'錯誤碼 <code>20010015</code>：不在巡線範圍', k:'20010015 巡線 範圍 路線外',
+    why:'機器人在路線範圍外面。', s:['把機器人推回平常走的路線範圍內。','重新派送。'] },
+  { id:'e14', c:'code', lv:'call', t:'錯誤碼 <code>20010014</code> 或 <code>20010016</code>：目標點不在路線內', k:'20010014 20010016 目標點 桌號 點位',
+    why:'這張桌號的點位設定需要調整，店內無法自己改。', s:['先改送其他桌，或由服務生送這桌。','記下是哪一桌、錯誤碼，用下方報修訊息傳給我們。','我們會遠端修改路線，通常不用到場。'] },
+  { id:'multi', c:'code', lv:'remote', t:'多台機器人調度異常（<code>20010001</code>～<code>20010004</code>）', k:'多機 兩台 調度 20010001 20010002 20010003',
+    why:'多台機器人之間連線或版本不一致。', s:['每一台都重開機（長按開關機鍵 3 秒關機，再開機）。','還是出現，請傳報修訊息，並註明是哪幾台。'] },
+  { id:'rgbd', c:'code', lv:'remote', t:'開機時出現「RGBD 異常」或「雷達異常」', k:'rgbd 雷達 異常 開機 感測器',
+    why:'感測器開機時沒有正常啟動。', s:['先拔掉充電線，<b>不要</b>接著充電。','長按開關機鍵 <b>15 秒</b>重開機。','最多試 3 次；3 次都不行，請聯絡我們。'] },
+  { id:'ir', c:'code', lv:'remote', t:'出現「紅外攝像頭異常」或無法定位', k:'紅外 攝像頭 定位 頂部 相機 ir',
+    why:'頂部看天花板定位碼的相機沒有正常啟動。', s:['先拔掉充電線。','長按開關機鍵 15 秒關機，等 3 秒再開機。','還是無法定位，請聯絡我們；也請確認天花板定位碼沒有被移動或遮住。'] },
+  { id:'moved', c:'code', lv:'call', t:'店裡搬了桌椅、裝潢或換了燈具，機器人開始亂走', k:'裝潢 搬桌 換燈 定位碼 天花板 移動',
+    why:'天花板定位碼或店內格局改變，地圖需要更新。', s:['先暫停使用機器人，或只送沒變動的區域。','聯絡我們安排更新地圖或重掃定位碼。'],
+    warn:'不要自己重新建地圖或恢復原廠設定，桌號點位會被清掉。' },
+  { id:'charge', c:'power', lv:'self', t:'提示「充電緩慢」或充不進電', k:'充電 緩慢 充不進 插座 充電器',
+    why:'通常是充電器或插座的問題。', s:['確認用的是原廠充電器。','把充電器兩頭重新插緊。','換一個插座試；插座不要和大電器共用。','接好後燈帶應該變<b>綠色</b>。'] },
+  { id:'daily', c:'power', lv:'self', t:'每天要怎麼開機、收機？要不要每天關機？', k:'開機 關機 收機 打烊 每天 營業',
+    why:'不需要每天關機，打烊接上充電就好。', s:['開店：拔充電線，長按螢幕背後開關機鍵 3 秒，等燈帶亮藍色、停在出餐口。','打烊：清空並擦乾托盤，推回充電位置接上充電器，確認燈帶變綠色。','長假前再關機。'] },
+  { id:'lowbat', c:'power', lv:'self', t:'機器人自己跑回去不送了', k:'低電量 電量 自己回去 5%',
+    why:'電量剩 5% 以下時，機器人會自己回待機點等充電。', s:['把機器人接上充電。','充電中不會執行定時巡航，充到足夠電量再派送。'] },
+  { id:'mode', c:'use', lv:'self', t:'怎麼切換模式（送餐、收盤、領位、攬客、巡航）', k:'切換 模式 送餐 收盤 領位 攬客 巡航 功能切換',
+    why:'所有模式的切換方法都一樣。', s:['點螢幕<b>左上角三個點</b>。','點【功能切換】。','選要用的模式。'] },
+  { id:'soup', c:'use', lv:'self', t:'送湯、熱飲怎麼送比較穩', k:'湯 湯水 熱飲 灑 穩',
+    why:'有專門的湯水配送，速度比較慢、比較穩。', s:['湯品、熱飲放在<b>下層</b>托盤。','點完桌號後選「湯水配送」。','還是容易晃，把起步、煞車檔位調到 Lv2–Lv3。'] },
+  { id:'speed', c:'use', lv:'self', t:'走太快或太慢', k:'速度 太快 太慢 快速配送',
+    why:'送餐速度和返回速度都可以調（0.5–1.2 m/s）。', s:['左上角三個點 →【設定】→ 送餐設定。','調整快速配送、湯水配送或返回速度。'],
+    note:'某些路段我們有設限速，實際速度取兩者中較慢的那個。' },
+  { id:'wait', c:'use', lv:'self', t:'到桌後等客人取餐的時間太短或太長', k:'等待 到桌 時間 太快走',
+    why:'到桌等待時間可以設定 1–600 秒。', s:['左上角三個點 →【設定】→ 送餐設定 → 到桌等待時間。','客人取完餐也可以直接點「完成」，機器人就會走。'] },
+  { id:'multitable', c:'use', lv:'self', t:'尖峰時想一層托盤送好幾桌', k:'多桌 一層 單層 尖峰',
+    why:'可以開「單層多桌」，一層最多 50 個點位。', s:['左上角三個點 →【設定】→ 送餐設定。','「單層托盤可選桌數」改成多桌。'] },
+  { id:'table', c:'use', lv:'call', t:'要新增、改名桌號，或某些桌號不要出現', k:'桌號 新增 改名 隱藏 點位',
+    why:'新增、改名要由我們改地圖；隱藏可以自己來。', s:['只是暫時不用某桌：設定 → 餐桌管理 → 餐桌分類及隱藏設定，點桌號後方「隱藏」。','要新增或改名：傳訊息給我們，寫清楚桌號和位置。'] },
+  { id:'cruise', c:'use', lv:'self', t:'巡航中要怎麼停下來', k:'巡航 停止 結束 繞',
+    why:'巡航中要先叫出選單。', s:['在巡航中<b>連續點螢幕三次</b>。','點【結束任務】。'] },
+  { id:'guide', c:'use', lv:'self', t:'領位一次可以帶幾桌', k:'領位 帶位 幾桌 門口',
+    why:'一次最多 3 桌，會由近到遠依序帶。', s:['點要帶位的桌號後按【領位】。','到桌後可以手動點返回，或等 5 秒自動回門口。'] },
+  { id:'lang', c:'use', lv:'self', t:'畫面或語音變成其他語言', k:'語言 英文 簡體 中文',
+    why:'語言從系統設定切換，畫面和語音會一起換。', s:['在螢幕上方用<b>三根手指往下拉</b>。','設定 → 語言 → 選回繁體中文。'] },
+  { id:'sn', c:'use', lv:'self', t:'機器序號 SN 在哪裡看', k:'sn 序號 銘牌 報修',
+    why:'報修時一定要提供 SN。', s:['看機身底部的銘牌。','或在螢幕上方三指下拉 → 設定 → 關於機器人。'] },
+  { id:'login', c:'app', lv:'self', t:'手機 APP 怎麼下載、登入', k:'app 下載 登入 robot admin 帳號 密碼',
+    why:'APP 名稱是「Robot Admin」（畫面標題是「AI 機器人管理平台」）。', s:['iPhone 到 App Store、Android 到 Google Play 搜尋「Robot Admin」。','登入方式選「郵箱登錄」，輸入立昇恆幫您開的 Email 和密碼，勾選同意後按【登錄】。','登入後上方會出現店裡的機器人；看不到請聯絡我們。'],
+    note:'店長是管理員，可以加店內其他人的帳號；有人離職請通知我們停用帳號。' },
+  { id:'offline', c:'app', lv:'self', t:'APP 顯示機器人「離線」', k:'離線 app 沒網路 連線',
+    why:'機器人關機、充電中，或沒有網路。', s:['確認機器人已開機。','確認店內 Wi-Fi 正常。','開機連上網路後就會恢復；一直離線請聯絡我們。'] },
+  { id:'ads', c:'app', lv:'self', t:'想換螢幕上的廣告、招牌菜或播報內容', k:'廣告 換 圖片 影片 招牌菜 話術 上架',
+    why:'可以用 APP 自己換，也可以請我們代上架。', s:['APP 首頁「內容配置」→ 點要改的項目。','上傳圖片（JPG/PNG，建議 1920×1200、5 MB 內）或影片（MP4，100 MB 內），輸入播報文字。','按【保存】或【發佈】，勾選要套用的機器人，機器人會自動同步。'],
+    note:'不方便自己弄，把圖片或影片傳給我們，我們幫您上架。' },
+  { id:'data', c:'app', lv:'self', t:'想看今天送了幾趟、收了幾次盤', k:'數據 趟數 次數 報表 數據中心',
+    why:'APP 裡有數據中心，不用手記。', s:['APP 首頁點【數據中心】。','「指標」選送達次數、回盤次數、巡航時間等。','「日期」切換今天、週、月或自訂區間。'] },
+  { id:'clean', c:'care', lv:'self', t:'每天、每週要做哪些保養', k:'保養 清潔 擦 每天 每週 每月',
+    why:'每天 2 分鐘，就能避免大部分走走停停的狀況。', s:['每天：擦 RGBD 相機和雷達窗口（乾布、不噴清潔劑）；擦乾淨托盤，湯汁立刻擦。','每週：關機後清輪子上的頭髮和異物；用微濕布擦螢幕和機身。','每月：看一下天花板定位碼有沒有被移動、翹起或遮住。'] },
+  { id:'water', c:'care', lv:'self', t:'機身可以用水沖、噴清潔劑嗎', k:'水 沖 清潔劑 洗',
+    why:'不行，水會流進縫隙造成故障。', s:['機身、螢幕用微濕布擦，避免水流進縫隙。','感測器只用乾布輕擦。'],
+    warn:'不可在積水或戶外淋雨的地方使用。' },
+  { id:'weight', c:'care', lv:'self', t:'托盤可以放多重', k:'重量 公斤 托盤 載重',
+    why:'每層最多 10 公斤。', s:['重的、湯湯水水的放下層。','標準 3 層，可以調成 1–4 層（第 4 層要另購配件，改層數請聯絡我們）。'] },
+];
+const LV = { self:['t-self','店內可處理'], remote:['t-remote','先試，不行再聯絡'], call:['t-call','請聯絡立昇恆'] };
+const LIGHT = { blue:'藍色：正常工作中。', green:'綠色：充電中。', red:'紅色：急停中。把紅色急停按鈕順時針轉開就能恢復。' };
+
+const $ = (id) => document.getElementById(id);
+const plain = (h) => h.replace(/<[^>]+>/g, '');
+const arrow = '<svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+let cat = '';
+
+$('cats').innerHTML = CATS.map(([k, n, d]) => `<button class="cat" type="button" data-c="${k}" aria-pressed="false"><b>${n}</b><span>${d}</span></button>`).join('');
+
+function card(q) {
+  const [cls, lab] = LV[q.lv];
+  return `<details class="q" id="${q.id}">
+    <summary><span class="qt">${q.t}</span>${arrow}<span class="tag ${cls}">${lab}</span></summary>
+    <div class="qb">
+      <p class="why">${q.why}</p>
+      <ol class="steps">${q.s.map((x) => `<li>${x}</li>`).join('')}</ol>
+      ${q.note ? `<p class="note">${q.note}</p>` : ''}
+      ${q.warn ? `<p class="warn">${q.warn}</p>` : ''}
+      <div class="fb"><span>有解決嗎？</span>
+        <button class="sbtn" type="button" data-ok="${q.id}">解決了</button>
+        <button class="sbtn pri" type="button" data-no="${q.id}">還是不行</button></div>
+    </div></details>`;
+}
+
+function render() {
+  const t = $('q').value.trim().toLowerCase();
+  const hits = Q.filter((q) => (!cat || q.c === cat) && (!t || (plain(q.t) + q.k + q.why + q.s.join('')).toLowerCase().includes(t)));
+  const groups = CATS.filter(([k]) => hits.some((q) => q.c === k));
+  $('list').innerHTML = groups.map(([k, n]) => `<h2 class="sec">${n}</h2>` + hits.filter((q) => q.c === k).map(card).join('')).join('');
+  $('empty').hidden = hits.length > 0;
+  if (t && hits.length && hits.length <= 2) $('list').querySelectorAll('details').forEach((d) => (d.open = true));
+}
+
+$('cats').addEventListener('click', (e) => {
+  const b = e.target.closest('.cat'); if (!b) return;
+  cat = cat === b.dataset.c ? '' : b.dataset.c;
+  $('cats').querySelectorAll('.cat').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.c === cat)));
+  render();
+});
+$('q').addEventListener('input', render);
+
+$('lrow').addEventListener('click', (e) => {
+  const b = e.target.closest('.lbtn'); if (!b) return;
+  $('lrow').querySelectorAll('.lbtn').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  $('lmsg').textContent = LIGHT[b.dataset.l];
+  if (b.dataset.l === 'red') openQ('estop');
+});
+
+function openQ(id) {
+  if (!document.getElementById(id)) { cat = ''; $('q').value = ''; $('cats').querySelectorAll('.cat').forEach((x) => x.setAttribute('aria-pressed', 'false')); render(); }
+  const d = document.getElementById(id); if (!d) return;
+  d.open = true; d.scrollIntoView({ block: 'start' });
+}
+
+// 報修訊息
+const RK = 'lucki-faq-report';
+const F = ['shop', 'sn', 'who', 'code', 'what', 'tried'];
+let R = {};
+try { R = JSON.parse(localStorage.getItem(RK) || '{}') || {}; } catch (e) { R = {}; }
+const keep = () => { try { localStorage.setItem(RK, JSON.stringify({ shop: R.shop || '', sn: R.sn || '', who: R.who || '' })); } catch (e) {} };
+function out() {
+  const now = new Date();
+  const ts = `${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const line = (k, v) => `${k}：${v && v.trim() ? v.trim() : '（未填）'}`;
+  $('r-out').textContent = ['【LuckiBot 報修】', line('店名', R.shop), line('機器 SN', R.sn), line('聯絡人', R.who), `發生時間：${ts}`,
+    line('錯誤碼', R.code), line('狀況', R.what), line('已試過', R.tried)].join('\n');
+}
+F.forEach((k) => {
+  const el = $('r-' + k); el.value = R[k] || '';
+  el.addEventListener('input', () => { R[k] = el.value; keep(); out(); });
+});
+out();
+
+document.addEventListener('click', (e) => {
+  const ok = e.target.closest('[data-ok]');
+  if (ok) { ok.parentElement.innerHTML = '<span class="done">太好了！之後遇到同樣狀況，照這幾步做就可以。</span>'; return; }
+  const no = e.target.closest('[data-no]');
+  if (no) {
+    const q = Q.find((x) => x.id === no.dataset.no);
+    R.what = plain(q.t) + (R.what && !R.what.startsWith(plain(q.t)) ? '；' + R.what : '');
+    const steps = q.s.map(plain).slice(0, 2).join('、');
+    if (!R.tried) R.tried = '照速查頁試過：' + steps;
+    const m = plain(q.t).match(/\d{8}/); if (m && !R.code) R.code = m[0];
+    F.forEach((k) => ($('r-' + k).value = R[k] || ''));
+    out(); $('report').scrollIntoView({ block: 'start' }); $('r-what').focus({ preventScroll: true });
+  }
+});
+
+$('r-copy').addEventListener('click', () => {
+  const txt = $('r-out').textContent;
+  const fail = () => { const r = document.createRange(); r.selectNodeContents($('r-out')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('r-cmsg').textContent = '已選取文字，請長按或按右鍵複製'; };
+  try { navigator.clipboard.writeText(txt).then(() => { $('r-cmsg').textContent = '已複製，貼到 LINE 或 Email 傳給我們'; }, fail); } catch (e) { fail(); }
+});
+$('r-clear').addEventListener('click', () => {
+  ['code', 'what', 'tried'].forEach((k) => { R[k] = ''; $('r-' + k).value = ''; });
+  out(); $('r-cmsg').textContent = '';
+});
+
+render();
+const h = location.hash.slice(1);
+if (h && Q.some((q) => q.id === h)) openQ(h);
+if (h === 'report') $('report').scrollIntoView();
+addEventListener('hashchange', () => { const x = location.hash.slice(1); if (Q.some((q) => q.id === x)) openQ(x); });
+}
+</script>
+</body>
+</html>
